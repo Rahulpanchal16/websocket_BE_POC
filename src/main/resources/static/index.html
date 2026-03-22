@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Users</title>
+</head>
+<body>
+
+<h2>Users Table</h2>
+
+<table border="1" id="usersTable">
+    <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Email</th>
+    </tr>
+</table>
+
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/stompjs/lib/stomp.min.js"></script>
+
+<script>
+    // ✅ DOM is already loaded because script is at bottom
+    let table = document.getElementById("usersTable");
+
+    // ✅ Load existing users (REST)
+    fetch('/users/all?page=0&size=5000')
+        .then(res => res.json())
+        .then(users => {
+            console.log("Loaded users:", users.length);
+            users.forEach(addRow);
+        })
+        .catch(err => console.error("Fetch error:", err));
+
+    // ✅ WebSocket setup
+    let socket = new SockJS('/ws');
+    let stompClient = Stomp.over(socket);
+
+    stompClient.connect({}, function () {
+        console.log("WebSocket Connected");
+
+        stompClient.subscribe('/topic/users', function (message) {
+            let event = JSON.parse(message.body);
+            handleEvent(event);
+        });
+    });
+
+    // ✅ Add row to table
+    function addRow(user) {
+        let row = table.insertRow();
+        row.setAttribute("data-id", user.id);
+
+        row.insertCell(0).innerText = user.id;
+        row.insertCell(1).innerText = user.name;
+        row.insertCell(2).innerText = user.email;
+    }
+
+    // ✅ Handle live events
+    function handleEvent(event) {
+
+        console.log("Received event:", event);
+
+    if (!event.data) {
+        console.warn("No data in event:", event);
+        return;
+    }
+
+    if (event.type === "INSERT") {
+        addRow(event.data);
+    }
+
+        if (event.type === "DELETE") {
+            let row = document.querySelector(`[data-id='${event.data.id}']`);
+            if (row) row.remove();
+        }
+
+         if (event.type === "REPLACE" || event.type === "UPDATE") {
+
+        let row = document.querySelector(`[data-id='${event.data.id}']`);
+
+        if (row) {
+            row.cells[1].innerText = event.data.name;
+            row.cells[2].innerText = event.data.email;
+
+            // optional highlight
+            row.style.backgroundColor = "#fff3cd";
+            setTimeout(() => row.style.backgroundColor = "", 1500);
+        }
+    }
+    }
+</script>
+
+</body>
+</html>
